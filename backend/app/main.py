@@ -78,7 +78,7 @@ def create_app() -> FastAPI:
             await get_db().command("ping")
         except Exception:
             db_ok = False
-        return {"status": "ok" if db_ok else "degraded", "database": db_ok,
+        return {"status": "ok" if db_ok else "degraded", "database": db_ok, "demo_login": s.demo_login_enabled,
                 "model_version": get_predictor().version, "time": iso(utcnow())}
 
     return app

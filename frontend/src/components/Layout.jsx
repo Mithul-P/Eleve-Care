@@ -175,13 +175,15 @@ export default function Layout() {
         <div className="sidebar-foot">
           <div style={{ fontWeight: 600 }}>{user?.name}</div>
           <div className="muted">{user?.email} · {user?.role}</div>
-          <button className="btn ghost sm" style={{ marginTop: 8, paddingLeft: 0 }} onClick={logout}><IconLogout />Sign out</button>
+          <button className="btn ghost sm" style={{ marginTop: 8, paddingLeft: 0 }} onClick={() => { try { sessionStorage.setItem('elevcare.noauto', '1') } catch { /* ignore */ } logout() }}><IconLogout />Sign out</button>
         </div>
       </aside>
       <div className="main">
         <header className="topbar" ref={topbarRef}>
           <IconChart style={{ width: 18, color: 'var(--text-muted)' }} />
-          <span className="small muted">Decision support alongside technician inspection - not a certified safety system.</span>
+          {user?.guest
+            ? <span className="badge neutral viewer-badge" title="Public demo: changes are allowed and reset when the server goes to sleep">Public demo · data resets when idle</span>
+            : <span className="small muted">Decision support alongside technician inspection - not a certified safety system.</span>}
           <div className="spacer" />
           <SimulatorControl />
           <NotificationBell />

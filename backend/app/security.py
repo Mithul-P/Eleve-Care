@@ -10,7 +10,7 @@ from datetime import timedelta
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .config import get_settings
@@ -58,7 +58,12 @@ def decode_token(token: str) -> dict:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token") from exc
 
 
-async def current_user(creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]) -> dict:
+# The public demo guest can use the whole app but not manage user accounts.
+_GUEST_BLOCKED_PREFIXES = ("/auth/users",)
+
+
+async def current_user(request: Request,
+                       creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]) -> dict:
     if creds is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated",
                             headers={"WWW-Authenticate": "Bearer"})
@@ -66,6 +71,8 @@ async def current_user(creds: Annotated[HTTPAuthorizationCredentials | None, Dep
     user = await get_db().users.find_one({"_id": claims["sub"]}, {"password_hash": 0})
     if not user or not user.get("active", True):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "User not found or disabled")
+    if user.get("guest") and request.url.path.startswith(_GUEST_BLOCKED_PREFIXES):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "User management is not available in the demo")
     return user
 
 

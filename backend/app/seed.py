@@ -115,6 +115,9 @@ SAMPLE_COMPLAINTS = [
 ]
 
 
+GUEST_ID = "usr-guest"
+
+
 async def seed_users(db, s: Settings) -> None:
     for email, pw, role, name in [
         (s.seed_admin_email, s.seed_admin_password, "admin", "Admin"),
@@ -128,6 +131,11 @@ async def seed_users(db, s: Settings) -> None:
         await db.users.insert_one({"_id": f"usr-{role}", "email": email, "name": name, "role": role,
                                    "password_hash": hash_password(pw), "active": True,
                                    "created_at": utcnow()})
+    if not await db.users.find_one({"_id": GUEST_ID}):
+        # public demo guest with full app access; no usable password (sign-in is via /auth/demo)
+        await db.users.insert_one({"_id": GUEST_ID, "email": "guest@elevcare.local", "name": "Guest",
+                                   "role": "admin", "guest": True, "password_hash": hash_password(secrets.token_urlsafe(32)),
+                                   "active": True, "created_at": utcnow()})
 
 
 async def seed(db, s: Settings | None = None, history_days: int | None = None, reset: bool = False) -> bool:
