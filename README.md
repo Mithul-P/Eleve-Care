@@ -111,6 +111,34 @@ cd backend && pytest -q       # API end to end on an in-memory DB (auth, complai
 
 ---
 
+## Deployment (Render + Vercel)
+
+The API runs on **Render** (it needs a long-running process for the simulator and WebSockets);
+the dashboard is a static build on **Vercel**.
+
+**1. Database.** Create a free MongoDB Atlas cluster, add a database user, allow access from
+`0.0.0.0/0`, and copy the `mongodb+srv://...` connection string.
+
+**2. API on Render.** New → *Blueprint* → pick this repository. Render reads `render.yaml` and
+asks for `MONGO_URL` (or `mongomock://` for an in-memory demo database that re-seeds on every
+restart), `ANTHROPIC_API_KEY` (optional) and `CORS_ORIGINS` (your Vercel URL). The seed admin and
+staff passwords are generated; read them in the service's *Environment* tab. Vercel URLs of a
+project named `eleve-care` are already allowed by `CORS_ORIGIN_REGEX`. The first build trains the models (a few minutes). Check
+`https://<service>.onrender.com/health`.
+
+**3. Dashboard on Vercel.** New project → this repository → *Root Directory* `frontend`
+(Vite preset). Environment variables:
+
+| Variable | Value |
+|---|---|
+| `VITE_API_BASE` | `https://<service>.onrender.com` |
+| `VITE_WS_URL` | `wss://<service>.onrender.com/ws/stream` |
+
+Then put the final Vercel URL into `CORS_ORIGINS` on Render. On Render's free plan the API sleeps
+after 15 minutes idle, so the first request after a pause takes about a minute.
+
+---
+
 ## Demo script (≈3 minutes)
 
 1. **Fleet view**: one elevator is flagged **At risk** - *Tower A - Lift 3 (Demo)*.
