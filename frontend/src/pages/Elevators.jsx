@@ -1,4 +1,7 @@
+import { useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import FleetGraph from '../components/FleetGraph'
+import LiftShafts from '../components/LiftShafts'
 import { CriticalDot, RiskBadge } from '../components/risk'
 import { HealthMeter, Loading, Stat, ErrorBox } from '../components/ui'
 import { fmt, healthColor } from '../format'
@@ -48,6 +51,10 @@ function CustomLifts() {
 export default function Elevators() {
   const navigate = useNavigate()
   const { data, error } = useLiveFetch('/elevators')
+  // Only rebuild the graph and shafts when the fleet itself changes, not on every live refresh.
+  const sig = (data || []).map((e) => `${e.id}:${e.risk?.worst}:${Math.round(e.health_score ?? 0)}:${e.floors}`).join('|')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const fleet = useMemo(() => data || [], [sig])
   if (error && !data) return <ErrorBox error={error} />
   if (!data) return <Loading />
   // Counts come from the shared risk roll-up the backend attaches to every
@@ -55,21 +62,32 @@ export default function Elevators() {
   const count = (level) => data.reduce((a, e) => a + (e.risk?.counts?.[level] || 0), 0)
   const avg = data.reduce((a, e) => a + (e.health_score || 0), 0) / Math.max(1, data.length)
   const complaints = data.reduce((a, e) => a + e.open_complaints, 0)
+  const atRisk = data.filter((e) => ['critical', 'high'].includes(e.risk?.worst))
+  const lead = atRisk.length
+    ? `${atRisk.length === 1 ? `${atRisk[0].name} needs` : `${atRisk.length} lifts need`} attention${atRisk.length === 1 && atRisk[0].worst_component ? `: ${atRisk[0].worst_component.name.toLowerCase()}` : ''}.`
+    : 'Every lift is healthy right now.'
   return (
     <>
-      <div className="page-head fleet-header">
-        <div>
-          <h1>Elevator fleet</h1>
-          <div className="sub">Suspension health across {data.length} elevators - ropes, sheave, bearings and traction machine.</div>
+      <section className="fleet-hero">
+        <div className="page-head fleet-header">
+          <div>
+            <h1>Fleet health,<br /><span className="hl2">live from {data.length} lifts</span></h1>
+            <div className="sub">{lead} Suspension health across ropes, sheave, bearings and traction machine.</div>
+          </div>
+          <Link to="/new-lift" className="btn primary">+ New Traction Lift</Link>
         </div>
-        <Link to="/new-lift" className="btn primary">+ New Traction Lift</Link>
-      </div>
-      <div className="grid g4 stat-grid" style={{ marginBottom: 16 }}>
-        <Stat label="Fleet health (avg)" value={fmt.num(avg)} unit="/100" color={healthColor(avg)} />
-        <Stat label="Critical - replace now" value={count('critical')} foot="failure likely within 30 days" color={count('critical') ? 'var(--critical)' : undefined} />
-        <Stat label="High risk - replace soon" value={count('high')} foot="within this maintenance interval" color={count('high') ? 'var(--serious)' : undefined} />
-        <Stat label="Open complaints" value={complaints} foot="from public reports" />
-      </div>
+        <div className="hero-grid">
+          <FleetGraph elevators={fleet} />
+          <div className="hero-stats stat-grid">
+            <Stat label="Fleet health (avg)" value={fmt.num(avg)} unit="/100" color={healthColor(avg)} />
+            <Stat label="Critical - replace now" value={count('critical')} foot="failure likely within 30 days" color={count('critical') ? 'var(--critical)' : undefined} />
+            <Stat label="High risk - replace soon" value={count('high')} foot="within this maintenance interval" color={count('high') ? 'var(--serious)' : undefined} />
+            <Stat label="Open complaints" value={complaints} foot="from public reports" />
+          </div>
+        </div>
+      </section>
+      <LiftShafts elevators={fleet} />
+      <h2 style={{ margin: '4px 0 12px' }}>Elevators</h2>
       <div className="grid g3 elev-grid">
         {data.map((e) => (
           <Link key={e.id} to={`/elevators/${e.id}`} className={`card elev-card risk-${e.risk?.worst || 'good'}`}>
