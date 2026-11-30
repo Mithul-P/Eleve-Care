@@ -110,12 +110,21 @@ def initial_state(profile: Profile, rng: np.random.Generator, damage=None, imbal
     )
 
 
-def advance(profile: Profile, state: State, dt_hours: float, rng: np.random.Generator) -> np.ndarray:
-    """Advance hidden state by dt_hours. Returns trips made in the interval."""
+def advance(profile: Profile, state: State, dt_hours: float, rng: np.random.Generator,
+            trips: np.ndarray | float | None = None) -> np.ndarray:
+    """
+    Advance hidden state by dt_hours. Returns trips made in the interval.
+    `trips` overrides the trip count (e.g. from the time-of-day traffic model
+    or from the live car-motion model); by default the lift makes its average
+    daily rate.
+    """
     ctype = profile.component_type
     n = profile.n
     dt_days = dt_hours / 24.0
-    trips = np.maximum(0.0, profile.trips_per_day * dt_days * rng.normal(1.0, 0.1, n))
+    if trips is None:
+        trips = np.maximum(0.0, profile.trips_per_day * dt_days * rng.normal(1.0, 0.1, n))
+    else:
+        trips = np.broadcast_to(np.maximum(0.0, np.asarray(trips, dtype=float)), (n,)).copy()
     passenger_load = rng.normal(1.0, 0.04, n)
     if ctype == "rope":
         # The most-loaded rope carries (1 + imbalance) x its fair share.
@@ -137,17 +146,21 @@ def advance(profile: Profile, state: State, dt_hours: float, rng: np.random.Gene
 
 
 def observe(profile: Profile, state: State, hour_of_day: float, rng: np.random.Generator,
-            with_waveform: bool = True) -> dict[str, np.ndarray]:
+            with_waveform: bool = True, load: np.ndarray | None = None,
+            temp_noise: float = 0.6, current_noise: float = 0.2) -> dict[str, np.ndarray]:
     """
     Generate sensor readings (vectorised) from the current hidden state.
     `with_waveform=False` skips waveform synthesis and returns the signature
     amplitude instead (used to speed up training-set generation).
+    `load` is the car's passenger load relative to nominal (default: an
+    independent draw per reading); the noise arguments let a live stream use
+    quieter, physically filtered sensors.
     """
     ctype = profile.component_type
     n = profile.n
     d = np.clip(state.damage, 0.0, 1.2)
     imb = state.imbalance_pct
-    load_noise = rng.normal(1.0, 0.02, n)
+    load_noise = rng.normal(1.0, 0.02, n) if load is None else np.broadcast_to(np.asarray(load, float), (n,))
 
     # --- rope tensions (kN) ---
     mean_t = NOMINAL_ROPE_TENSION_KN * load_noise
@@ -178,12 +191,12 @@ def observe(profile: Profile, state: State, hour_of_day: float, rng: np.random.G
         "traction": 0.30 * d**1.5,
     }[ctype]
     current = P.RATED_MOTOR_CURRENT_A * (P.NOMINAL_CURRENT_FRACTION * load_noise + profile.current_offset + sens)
-    current = current + rng.normal(0.0, 0.2, n)
+    current = current + rng.normal(0.0, current_noise, n)
 
     # --- temperature (C): ambient daily cycle + base rise + degradation heat ---
     daily = 3.0 * np.sin(2 * np.pi * (hour_of_day - 9.0) / 24.0)
     heat = {"rope": 0.0 * d, "sheave": 3.0 * d, "bearing": 24.0 * d**2, "traction": 20.0 * d**1.5}[ctype]
-    temp = P.AMBIENT_TEMP_C + daily + BASE_TEMP_RISE[ctype] + profile.temp_offset + heat + rng.normal(0, 0.6, n)
+    temp = P.AMBIENT_TEMP_C + daily + BASE_TEMP_RISE[ctype] + profile.temp_offset + heat + rng.normal(0, temp_noise, n)
 
     return {
         "tension": rope_tensions.mean(axis=1),

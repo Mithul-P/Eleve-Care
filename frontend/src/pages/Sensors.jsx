@@ -93,7 +93,7 @@ export default function Sensors() {
   const { data: live } = useLiveFetch(`/elevators/${id}/sensors/live`, [tick])
   const { data: e } = useLiveFetch(`/elevators/${id}`)
   useEffect(() => subscribe((m) => { if (m.type === 'sensor_update' && m.data?.elevator_id === id) setTick((t) => t + 1) }), [subscribe, id])
-  useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 3000); return () => clearInterval(t) }, [])
+  useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 5000); return () => clearInterval(t) }, [])
   const byComp = useMemo(() => {
     if (!live || !reg) return []
     return reg.components.map((c) => ({

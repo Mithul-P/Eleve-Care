@@ -75,33 +75,33 @@ def default_material_spec(ctype: str, elevator_id: str, drive_type: str) -> dict
 # rope_imbalance_now / rope_growth: rope tension spread (%) reached at the end of the history window
 # and how fast it widens (%/day) - the history starts from the correspondingly smaller spread.
 FLEET = [
-    {"_id": "elv-01", "name": "Tower A - Lift 1", "building": "Prestige Tech Park, Tower A",
+    {"_id": "elv-01", "usage": "office", "name": "Tower A - Lift 1", "building": "Prestige Tech Park, Tower A",
      "location": "Bengaluru, Karnataka", "floors": 14, "capacity_kg": 1088, "speed_mps": 1.75,
      "trips_per_day": 620, "is_demo": False,
      "components": {"rope": {"damage": 0.15}, "sheave": {"damage": 0.2},
                     "bearing": {"damage": 0.18}, "traction": {"damage": 0.22}}},
-    {"_id": "elv-02", "name": "Tower A - Lift 2", "building": "Prestige Tech Park, Tower A",
+    {"_id": "elv-02", "usage": "office", "name": "Tower A - Lift 2", "building": "Prestige Tech Park, Tower A",
      "location": "Bengaluru, Karnataka", "floors": 14, "capacity_kg": 1088, "speed_mps": 1.75,
      "trips_per_day": 580, "is_demo": False,
      "components": {"rope": {"damage": 0.25}, "sheave": {"damage": 0.3},
                     "bearing": {"damage": 0.8}, "traction": {"damage": 0.3}}},
-    {"_id": "elv-03", "name": "Tower A - Lift 3 (Demo)", "building": "Prestige Tech Park, Tower A",
+    {"_id": "elv-03", "usage": "office", "name": "Tower A - Lift 3 (Demo)", "building": "Prestige Tech Park, Tower A",
      "location": "Bengaluru, Karnataka", "floors": 14, "capacity_kg": 1088, "speed_mps": 1.75,
      "trips_per_day": 700, "is_demo": True,
      "demo_note": "Rope set with abnormal, widening tension imbalance - watch it go good -> at-risk.",
      "components": {"rope": {"damage": 0.5, "rope_imbalance_now": 19.0, "rope_growth": 0.24},
                     "sheave": {"damage": 0.28}, "bearing": {"damage": 0.2}, "traction": {"damage": 0.25}}},
-    {"_id": "elv-04", "name": "Lobby Lift", "building": "Skyline Residency",
+    {"_id": "elv-04", "usage": "residential", "name": "Lobby Lift", "building": "Skyline Residency",
      "location": "Chennai, Tamil Nadu", "floors": 22, "capacity_kg": 884, "speed_mps": 2.5,
      "trips_per_day": 520, "is_demo": False,
      "components": {"rope": {"damage": 0.3}, "sheave": {"damage": 0.35},
                     "bearing": {"damage": 0.3}, "traction": {"damage": 0.78}}},
-    {"_id": "elv-05", "name": "Service Lift", "building": "Skyline Residency",
+    {"_id": "elv-05", "usage": "residential", "name": "Service Lift", "building": "Skyline Residency",
      "location": "Chennai, Tamil Nadu", "floors": 22, "capacity_kg": 1360, "speed_mps": 1.0,
      "trips_per_day": 380, "is_demo": False,
      "components": {"rope": {"damage": 0.2}, "sheave": {"damage": 0.76},
                     "bearing": {"damage": 0.25}, "traction": {"damage": 0.3}}},
-    {"_id": "elv-06", "name": "Atrium Lift", "building": "Metro Mall",
+    {"_id": "elv-06", "usage": "mall", "name": "Atrium Lift", "building": "Metro Mall",
      "location": "Hyderabad, Telangana", "floors": 5, "capacity_kg": 1275, "speed_mps": 1.0,
      "trips_per_day": 450, "is_demo": False,
      "components": {"rope": {"damage": 0.05}, "sheave": {"damage": 0.06},
@@ -163,6 +163,7 @@ async def seed(db, s: Settings | None = None, history_days: int | None = None, r
         elevator["status"] = "good"
         elevator["created_at"] = now
         await db.elevators.insert_one(elevator)
+        source.usage[e["_id"]] = e.get("usage", "office")
         for ctype, spec in e["components"].items():
             cid = f"{e['_id']}-{ctype}"
             prof = S.random_profiles(ctype, 1, rng, trips_per_day=e["trips_per_day"],

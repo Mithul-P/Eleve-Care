@@ -101,6 +101,7 @@ class SensorHub:
         self.last_known: dict[str, dict] = defaultdict(dict)    # component_id -> {param: value}
         self.unregistered: deque = deque(maxlen=50)
         self.source: dict[str, str] = {}                        # elevator_id -> simulated|external
+        self.motion = None                                      # LiftMotion (live car speed), when running
         self._last_broadcast: dict[str, float] = {}             # elevator_id -> last broadcast monotonic time
 
     # ---------------------------------------------------------------- registry
@@ -209,7 +210,9 @@ class SensorHub:
                 elif p == "cycle_count":
                     v = r.cycle_count
                 elif p == "speed":
-                    v = float(comp.get("speed_mps") or 1.75)
+                    # live car speed when the motion model runs (0 while parked), else rated speed
+                    live = self.motion.car_speed(comp["elevator_id"]) if self.motion is not None else None
+                    v = live if live is not None else float(comp.get("speed_mps") or 1.75)
                 else:
                     v = None
                 self._touch(d["_id"], r.timestamp, None if v is None else round(float(v), 4), seen=now)

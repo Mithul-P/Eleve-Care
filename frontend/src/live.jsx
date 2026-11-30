@@ -19,10 +19,20 @@ export function LiveProvider({ children }) {
 
   useEffect(() => {
     let ws, retry, closed = false
+    // Pages refetch when live data changes. Alerts, complaints and maintenance refresh at
+    // once; routine readings (component_update) at most every 30 s, because wear moves
+    // slowly and refetching on every sample only makes numbers and charts twitch.
     let bumpTimer = null
+    let lastRoutine = 0
     const bump = () => {
       if (bumpTimer) return
       bumpTimer = setTimeout(() => { bumpTimer = null; setVersion((v) => v + 1) }, 800)
+    }
+    const routineBump = () => {
+      const t = Date.now()
+      if (t - lastRoutine < 30000) return
+      lastRoutine = t
+      bump()
     }
     const connect = () => {
       ws = new WebSocket(wsUrl())
@@ -38,7 +48,8 @@ export function LiveProvider({ children }) {
         if ((type === 'hello' || type === 'simulator') && data) setSim(data)
         if (type === 'alert') pushToast({ level: data.severity, title: 'Status change', text: data.message })
         if (type === 'complaint') pushToast({ level: 'info', title: `New complaint - ${data.elevator_name}`, text: data.description })
-        if (['component_update', 'alert', 'complaint', 'complaint_update', 'maintenance'].includes(type)) bump()
+        if (['alert', 'complaint', 'complaint_update', 'maintenance'].includes(type)) bump()
+        else if (type === 'component_update') routineBump()
         listeners.current.forEach((fn) => fn(msg))
       }
     }

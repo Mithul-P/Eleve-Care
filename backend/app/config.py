@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     sim_mode: Literal["batch", "real-time"] = "batch"
     sim_batch_hours: float = 6.0                 # simulated time covered by one batch chunk
     sim_batch_interval_seconds: float = 6 * 3600  # wall-clock time between chunks
-    sim_realtime_interval_seconds: float = 3.0
+    sim_realtime_interval_seconds: float = 5.0   # a gateway-like cadence; values move at physical rates
     sim_realtime_acceleration: float = 1.0       # simulated seconds per wall-clock second
     sim_realtime_waveform_every: int = 5         # persist full waveform every Nth real-time reading
 

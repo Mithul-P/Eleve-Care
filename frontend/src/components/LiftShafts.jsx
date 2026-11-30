@@ -1,82 +1,121 @@
-// One shaft per lift: the car travels between floors with acceleration and braking, doors open at
-// each stop, and a floor indicator shows the floor and direction. Floors and speed come from the
-// elevator record; the car position itself is simulated until the backend streams it.
-import { useEffect, useRef } from 'react'
+// One shaft per lift, driven by the backend's live car-motion model: the server sends a
+// `lift_motion` event whenever a car departs, arrives or closes its doors, and this view
+// interpolates the car between events with the same speed profile (accelerate, cruise,
+// brake), so the animation is smooth without streaming positions every frame.
+// Lifts are busy at their building's peak hours and mostly parked at night.
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { api } from '../api'
+import { useLive } from '../live'
 
-const FLOOR_M = 3.2 // metres per floor
-const TIME_SCALE = 2.4 // run the cars a little faster than life so the view stays lively
 const floorLabel = (f) => (f < 0.5 ? 'G' : String(Math.round(f)).padStart(2, '0'))
+
+// Distance covered t seconds into a run (mirrors backend lift_motion.run_position_m).
+function runPosition(t, dist, vmax, acc) {
+  if (t <= 0 || dist <= 0) return 0
+  const v = Math.min(vmax, Math.sqrt(dist * acc))
+  const ta = v / acc
+  const total = dist >= (vmax * vmax) / acc ? dist / vmax + vmax / acc : 2 * Math.sqrt(dist / acc)
+  if (t >= total) return dist
+  if (t < ta) return 0.5 * acc * t * t
+  if (t > total - ta) { const r = total - t; return dist - 0.5 * acc * r * r }
+  return 0.5 * acc * ta * ta + v * (t - ta)
+}
+
+const now = () => performance.now() / 1000
+
+function toPlan(m) {
+  return { ...m, t0: now() - (m.elapsed_s || 0) }
+}
 
 export default function LiftShafts({ elevators }) {
   const root = useRef(null)
+  const plans = useRef({})
+  const [live, setLive] = useState(null) // null = loading, true/false = backend streams motion
+  const { subscribe } = useLive() || {}
+
+  // Initial positions, refreshed on reconnect and every minute to stay in step.
+  useEffect(() => {
+    let alive = true
+    const load = () => api('/elevators/motion').then((r) => {
+      if (!alive) return
+      r.lifts.forEach((m) => { plans.current[m.elevator_id] = toPlan(m) })
+      setLive(r.live)
+    }).catch(() => alive && setLive(false))
+    load()
+    const t = setInterval(load, 60000)
+    const off = subscribe?.((msg) => {
+      if (msg.type === 'lift_motion' && msg.data) plans.current[msg.data.elevator_id] = toPlan(msg.data)
+      else if (msg.type === 'hello') load()
+    })
+    return () => { alive = false; clearInterval(t); off?.() }
+  }, [subscribe])
 
   useEffect(() => {
     const el = root.current
     if (!el) return
     const rm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    let seed = 7
-    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
     const cars = elevators.map((e) => {
       const node = el.querySelector(`[data-id="${CSS.escape(e.id)}"]`)
       if (!node) return null
-      const F = Math.max(2, e.floors || 10)
-      const f = Math.floor(rnd() * F)
       return {
-        e, F, mps: e.speed_mps || 1, f, tgt: f, v: 0, dwell: 0.5 + rnd() * 3, last: '',
+        e, F: Math.max(2, e.floors || 10), last: '', lastDir: '',
         demo: !!e.is_demo && ['critical', 'high'].includes(e.risk?.worst),
         car: node.querySelector('.shaft-car'), cable: node.querySelector('.shaft-cable'), well: node.querySelector('.shaft-well'),
         num: node.querySelector('.shaft-ind b'), dir: node.querySelector('.shaft-dir'), msg: node.querySelector('.shaft-msg'),
       }
     }).filter(Boolean)
 
-    let prev = 0, raf = 0
+    let raf = 0
     const tick = (t) => {
-      const dt = Math.min(0.05, (t - (prev || t)) / 1000)
-      prev = t
+      const n = now()
       for (const c of cars) {
-        const vmax = (c.mps / FLOOR_M) * TIME_SCALE, acc = vmax * 1.1
-        if (c.dwell > 0) {
-          c.dwell -= dt
-          c.car.classList.toggle('open', c.dwell > 0.6)
-          if (c.dwell <= 0) {
-            let n
-            do { n = rnd() < 0.3 ? 0 : Math.floor(rnd() * c.F) } while (n === Math.round(c.f))
-            c.tgt = n
-          }
+        const p = plans.current[c.e.id]
+        let f = 0, moving = false, up = true, open = false, text
+        if (!p) {
+          text = live === false ? 'No live position' : 'Connecting…'
         } else {
-          const sgn = Math.sign(c.tgt - c.f), dist = Math.abs(c.tgt - c.f)
-          if (rm) c.f = c.tgt
-          else {
-            c.v = dist <= (c.v * c.v) / (2 * acc) + 0.002 ? Math.max(c.v - acc * dt, 0.12) : Math.min(c.v + acc * dt, vmax)
-            c.f += sgn * c.v * dt
+          const el = n - p.t0
+          const fh = p.floor_height_m || 3.2
+          if (p.state === 'moving') {
+            const dist = Math.abs(p.target - p.floor) * fh
+            const s = rm ? dist : runPosition(el, dist, p.speed_mps, p.accel_mps2 || 0.8)
+            f = p.floor + Math.sign(p.target - p.floor) * (s / fh)
+            moving = s < dist
+            up = p.target > p.floor
+            text = moving ? `Going ${up ? 'up' : 'down'} to ${floorLabel(p.target)} · ${Math.round(p.load_pct || 0)}% full` : `Arriving at ${floorLabel(p.target)}`
+          } else {
+            f = p.floor
+            open = p.state === 'doors' && el > 0.2 && el < (p.duration_s || 8) - 2.4
+            text = p.state === 'doors' ? `Doors open at ${floorLabel(f)}` : `Parked at ${floorLabel(f)}`
           }
-          if (rm || Math.abs(c.tgt - c.f) < 0.01 || Math.sign(c.tgt - c.f) !== sgn) { c.f = c.tgt; c.v = 0; c.dwell = 1.6 + rnd() * 2.6 }
         }
-        const H = c.well.clientHeight, ch = c.car.offsetHeight, y = (c.f / (c.F - 1)) * (H - ch)
-        const moving = c.dwell <= 0, up = c.tgt > c.f
+        const H = c.well.clientHeight, ch = c.car.offsetHeight
+        const y = (Math.max(0, Math.min(c.F - 1, f)) / (c.F - 1)) * (H - ch)
         // the demo lift's complaint: sway between floors 8 and 10
-        const sway = c.demo && moving && c.f > 7.5 && c.f < 10.5
+        const sway = c.demo && moving && f > 7.5 && f < 10.5
         const x = sway && !rm ? Math.sin(t / 55) * 2.2 : 0
         c.car.style.transform = `translate(${x}px, ${-y}px)`
         c.cable.style.height = `${Math.max(0, H - y - ch)}px`
-        const lab = floorLabel(c.f)
+        c.car.classList.toggle('open', open)
+        const lab = floorLabel(f)
         if (c.num.textContent !== lab) c.num.textContent = lab
-        c.dir.className = `shaft-dir${moving ? (up ? '' : ' down') : ' idle'}`
-        const text = sway ? 'Rope sway, floors 8 to 10' : moving ? `Going ${up ? 'up' : 'down'} to ${floorLabel(c.tgt)} · ${c.mps} m/s` : `Doors open at ${floorLabel(c.f)}`
+        const dir = `shaft-dir${moving ? (up ? '' : ' down') : ' idle'}`
+        if (dir !== c.lastDir) { c.dir.className = dir; c.lastDir = dir }
+        if (sway) text = 'Rope sway, floors 8 to 10'
         if (text !== c.last) { c.msg.textContent = text; c.msg.classList.toggle('alarm', sway); c.last = text }
       }
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [elevators])
+  }, [elevators, live])
 
   return (
     <>
       <div className="shafts-head">
         <h2>Where each lift is now</h2>
-        <span className="small muted">Car position simulated from each lift's floors and speed</span>
+        <span className="small muted">Live car position · busiest at each building's peak hours (IST)</span>
       </div>
       <div className="shafts" ref={root}>
         {elevators.map((e) => (
@@ -90,7 +129,7 @@ export default function LiftShafts({ elevators }) {
               <span className="lg">{e.name.replace(/\s*\(Demo\)/, '').replace(' - Lift ', ' · L')}</span>
               <span className="sm">{e.name.replace(/\s*\(Demo\)/, '').replace(/^Tower /, '').replace(' - Lift ', ' · L').replace(/ Lift$/, '')}</span>
             </div>
-            <div className="shaft-msg">Doors open at G</div>
+            <div className="shaft-msg">Connecting…</div>
           </Link>
         ))}
       </div>
