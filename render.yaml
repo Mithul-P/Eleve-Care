@@ -13,10 +13,11 @@ services:
     envVars:
       - key: ENVIRONMENT
         value: production
-      # MongoDB Atlas connection string (mongodb+srv://...). Use mongomock:// for a
-      # throwaway demo; data then resets whenever the service restarts or sleeps.
+      # In-memory demo database: the service sleeps when idle (free plan) and re-seeds a
+      # fresh demo fleet with 60 days of history each time it wakes. For persistent data,
+      # set this to a MongoDB Atlas connection string (mongodb+srv://...).
       - key: MONGO_URL
-        sync: false
+        value: mongomock://
       - key: MONGO_DB
         value: elevcare
       - key: JWT_SECRET

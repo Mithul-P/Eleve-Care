@@ -769,6 +769,12 @@ a.card:hover, .elev-card:hover { transform: translateY(-4px); border-color: var(
 .graph-tip { position: absolute; pointer-events: none; background: var(--text-primary); color: var(--bg); font: 12px/1.4 var(--mono); padding: 7px 9px; border-radius: var(--radius-sm); max-width: 240px; z-index: 3; transition: opacity 0.15s; }
 .graph-legend { position: absolute; left: 12px; bottom: 10px; display: flex; gap: 14px; flex-wrap: wrap; font: 12px var(--mono); color: var(--text-muted); }
 
+/* waking screen */
+.wake-card h2 { margin: 6px 0 8px; }
+.wake-bar { height: 4px; background: var(--surface-3); overflow: hidden; margin: 16px 0 8px; }
+.wake-bar span { display: block; height: 100%; width: 35%; background: var(--accent); animation: wake 1.4s ease-in-out infinite; }
+@keyframes wake { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+
 /* live shafts */
 .shafts-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 4px 0 12px; }
 .shafts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin-bottom: 22px; }

@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { AuthProvider, useAuth } from './auth'
 import Layout from './components/Layout'
 import { LiveProvider } from './live'
+import ServerWake from './components/ServerWake'
 import Complaints from './pages/Complaints'
 import Cycles from './pages/Cycles'
 import ComponentDetail from './pages/ComponentDetail'
@@ -35,6 +36,7 @@ function Protected({ children }) {
 
 export default function App() {
   return (
+    <ServerWake>
     <AuthProvider>
       <BrowserRouter>
         <Routes>
@@ -67,5 +69,6 @@ export default function App() {
         </Routes>
       </BrowserRouter>
     </AuthProvider>
+    </ServerWake>
   )
 }
