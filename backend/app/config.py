@@ -66,6 +66,9 @@ class Settings(BaseSettings):
 
     # --- HTTP ---
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    # Optional regex for extra allowed origins, e.g. Vercel preview deployments:
+    #   https://elev-care(-[a-z0-9-]+)?\.vercel\.app
+    cors_origin_regex: str = ""
     complaint_rate_limit_per_minute: int = 5
 
     @property

@@ -1,0 +1,44 @@
+# Render Blueprint for the Elev Care API (FastAPI + ML + simulator).
+# The frontend is deployed separately on Vercel (see README > Deployment).
+services:
+  - type: web
+    name: elevcare-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      # MongoDB Atlas connection string (mongodb+srv://...). Use mongomock:// for a
+      # throwaway demo; data then resets whenever the service restarts or sleeps.
+      - key: MONGO_URL
+        sync: false
+      - key: MONGO_DB
+        value: elevcare
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SEED_ADMIN_EMAIL
+        value: admin@elevcare.local
+      - key: SEED_ADMIN_PASSWORD
+        sync: false
+      - key: SEED_STAFF_EMAIL
+        value: staff@elevcare.local
+      - key: SEED_STAFF_PASSWORD
+        sync: false
+      - key: INGEST_API_KEY
+        generateValue: true
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      # Your Vercel production URL, e.g. https://elev-care.vercel.app
+      - key: CORS_ORIGINS
+        sync: false
+      # Optional: allow Vercel preview deployments too
+      - key: CORS_ORIGIN_REGEX
+        sync: false
+      # Demo-friendly batch cadence (one 6 h chunk every 10 minutes)
+      - key: SIM_BATCH_INTERVAL_SECONDS
+        value: "600"
