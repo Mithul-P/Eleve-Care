@@ -6,8 +6,10 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
+from ..config import Settings
 from ..db import clean, utcnow
-from ..deps import db_dep
+from ..deps import db_dep, settings_dep
+from ..seed import GUEST_ID
 from ..security import AdminUser, CurrentUser, create_token, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -35,6 +37,17 @@ async def login(body: LoginRequest, db=Depends(db_dep)):
     if not user or not user.get("active", True) or not verify_password(body.password, user["password_hash"]):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
     await db.users.update_one({"_id": user["_id"]}, {"$set": {"last_login": utcnow()}})
+    return {"access_token": create_token(user), "token_type": "bearer", "user": _public(user)}
+
+
+@router.post("/demo")
+async def demo_login(db=Depends(db_dep), s: Settings = Depends(settings_dep)):
+    """Public demo: sign in as the guest account, no password needed."""
+    if not s.demo_login_enabled:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Demo login is not enabled")
+    user = await db.users.find_one({"_id": GUEST_ID})
+    if not user or not user.get("active", True):
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Demo account is not available")
     return {"access_token": create_token(user), "token_type": "bearer", "user": _public(user)}
 
 

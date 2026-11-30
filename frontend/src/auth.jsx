@@ -24,9 +24,15 @@ export function AuthProvider({ children }) {
     setUser(res.user)
   }, [])
 
+  const demoLogin = useCallback(async () => {
+    const res = await api('/auth/demo', { method: 'POST', auth: false })
+    setToken(res.access_token)
+    setUser(res.user)
+  }, [])
+
   const logout = useCallback(() => { setToken(null); setUser(null) }, [])
 
-  return <AuthCtx.Provider value={{ user, ready, login, logout }}>{children}</AuthCtx.Provider>
+  return <AuthCtx.Provider value={{ user, ready, login, demoLogin, logout }}>{children}</AuthCtx.Provider>
 }
 
 export const useAuth = () => useContext(AuthCtx)

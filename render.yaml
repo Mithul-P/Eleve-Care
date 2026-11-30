@@ -20,6 +20,9 @@ services:
         value: mongomock://
       - key: MONGO_DB
         value: elevcare
+      # Public demo: visitors are signed in automatically as a Guest with full app access
+      - key: DEMO_LOGIN_ENABLED
+        value: "true"
       - key: JWT_SECRET
         generateValue: true
       - key: SEED_ADMIN_EMAIL

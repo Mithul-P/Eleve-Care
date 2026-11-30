@@ -23,6 +23,7 @@ os.environ.update({
     "ANTHROPIC_API_KEY": "",
     "ML_ARTIFACT_PATH": str(_ARTIFACTS / "models.joblib"),
     "COMPLAINT_RATE_LIMIT_PER_MINUTE": "3",
+    "DEMO_LOGIN_ENABLED": "true",
 })
 
 

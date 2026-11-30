@@ -35,6 +35,12 @@ class Settings(BaseSettings):
     seed_staff_email: str = "staff@elevcare.local"
     seed_staff_password: str = ""
 
+    # --- public demo ---
+    # When on, POST /auth/demo signs anyone in as the "Guest" demo account (no password), so the
+    # dashboard can be shared publicly. The guest can use the whole app (admin actions included,
+    # data is demo data); only user-account management stays closed to it.
+    demo_login_enabled: bool = False
+
     # --- seeding ---
     seed_on_startup: bool = True
     seed_history_days: int = 60
