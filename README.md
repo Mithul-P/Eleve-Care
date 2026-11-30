@@ -120,9 +120,10 @@ the dashboard is a static build on **Vercel**.
 `0.0.0.0/0`, and copy the `mongodb+srv://...` connection string.
 
 **2. API on Render.** New → *Blueprint* → pick this repository. Render reads `render.yaml` and
-asks for the secret values: `MONGO_URL`, `SEED_ADMIN_PASSWORD`, `SEED_STAFF_PASSWORD`,
-`ANTHROPIC_API_KEY` (optional), `CORS_ORIGINS` (your Vercel URL) and `CORS_ORIGIN_REGEX`
-(optional). The first build trains the models (a few minutes). Check
+asks for `MONGO_URL` (or `mongomock://` for an in-memory demo database that re-seeds on every
+restart), `ANTHROPIC_API_KEY` (optional) and `CORS_ORIGINS` (your Vercel URL). The seed admin and
+staff passwords are generated; read them in the service's *Environment* tab. Vercel URLs of a
+project named `eleve-care` are already allowed by `CORS_ORIGIN_REGEX`. The first build trains the models (a few minutes). Check
 `https://<service>.onrender.com/health`.
 
 **3. Dashboard on Vercel.** New project → this repository → *Root Directory* `frontend`

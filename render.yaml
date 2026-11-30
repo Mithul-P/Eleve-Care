@@ -23,12 +23,13 @@ services:
         generateValue: true
       - key: SEED_ADMIN_EMAIL
         value: admin@elevcare.local
+      # Generated on first deploy; read them in the Render dashboard (Environment tab).
       - key: SEED_ADMIN_PASSWORD
-        sync: false
+        generateValue: true
       - key: SEED_STAFF_EMAIL
         value: staff@elevcare.local
       - key: SEED_STAFF_PASSWORD
-        sync: false
+        generateValue: true
       - key: INGEST_API_KEY
         generateValue: true
       - key: ANTHROPIC_API_KEY
@@ -36,9 +37,9 @@ services:
       # Your Vercel production URL, e.g. https://elev-care.vercel.app
       - key: CORS_ORIGINS
         sync: false
-      # Optional: allow Vercel preview deployments too
+      # Vercel production and preview URLs for the eleve-care project
       - key: CORS_ORIGIN_REGEX
-        sync: false
+        value: https://eleve-care[a-z0-9-]*\.vercel\.app
       # Demo-friendly batch cadence (one 6 h chunk every 10 minutes)
       - key: SIM_BATCH_INTERVAL_SECONDS
         value: "600"
