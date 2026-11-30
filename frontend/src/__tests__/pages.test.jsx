@@ -36,12 +36,14 @@ const { default: MaterialSpec } = await import('../pages/MaterialSpec')
 const { default: Sensors } = await import('../pages/Sensors')
 const { default: ModelCard } = await import('../pages/ModelCard')
 const { default: ElevatorDetail } = await import('../pages/ElevatorDetail')
+const { default: Elevators } = await import('../pages/Elevators')
 
 const mount = async (path) => {
   const div = document.createElement('div'); document.body.appendChild(div)
   const root = createRoot(div)
   await act(async () => {
     root.render(<MemoryRouter initialEntries={[path]}><Routes>
+      <Route path="/elevators" element={<Elevators />} />
       <Route path="/elevators/:id" element={<ElevatorDetail />} />
       <Route path="/elevators/:id/report" element={<LiftReport />} />
       <Route path="/elevators/:id/materials" element={<MaterialSpec />} />
@@ -80,5 +82,12 @@ describe('Round-5 pages render from real API shapes', () => {
     const h = await mount('/elevators/elv-03')
     expect(h).toContain('Traction lift'); expect(h).toContain('/elevators/elv-03/report'); expect(h).toContain('/elevators/elv-03/sensors'); expect(h).toContain('/elevators/elv-03/materials')
     expect(h).not.toMatch(/hydraul/i)
+  })
+  it('fleet page shows the live graph, a shaft per lift with floor indicator, and the cards', async () => {
+    const h = await mount('/elevators')
+    expect(h).toContain('Fleet health,'); expect(h).toContain(`live from ${elevators.length} lifts`)
+    expect(h).toContain('Fleet graph'); expect(h).toContain('Where each lift is now')
+    expect((h.match(/class="shaft-ind"/g) || []).length).toBe(elevators.length)
+    expect(h).toContain('/elevators/elv-03')
   })
 })

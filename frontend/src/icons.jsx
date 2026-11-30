@@ -26,9 +26,9 @@ export const IconLayers = I(<><path d="M12 3 2 9l10 6 10-6z" /><path d="M2 15l10
 export function Logo(props) {
   return (
     <svg viewBox="0 0 32 32" {...props} aria-hidden="true">
-      <rect width="32" height="32" rx="8" fill="#1b2129" />
-      <path d="M10 6v20M22 6v20" stroke="#3987e5" strokeWidth="2.5" strokeLinecap="round" />
-      <rect x="12.5" y="12" width="7" height="9" rx="1.5" fill="#19b37a" />
+      <rect width="32" height="32" rx="3" fill="var(--text-primary)" />
+      <path d="M10 6v20M22 6v20" stroke="var(--bg)" strokeWidth="2.5" strokeLinecap="round" />
+      <rect x="12.5" y="12" width="7" height="9" rx="1.5" fill="var(--accent)" />
     </svg>
   )
 }

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { fmt } from '../format'
 import { IconAlert, IconBell, IconBolt, IconChart, IconCpu, IconElevator, IconExternal, IconInbox, IconInfo, IconLayers, IconLeaf, IconLogout, IconPlay, Logo } from '../icons'
 import { useLive, useLiveFetch } from '../live'
 import ChatPanel from './ChatPanel'
+import { ThemeToggle } from '../theme'
 
 function SimulatorControl() {
   const { sim, setSim, connected, pushToast } = useLive()
@@ -111,8 +112,41 @@ function Toasts() {
   )
 }
 
+// Scroll effects: shadow under the top bar once the page scrolls, and cards below the fold
+// rise into place as they enter the viewport. Content is always rendered; this is motion only.
+function useScrollEffects(contentRef, topbarRef) {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    const onScroll = () => topbarRef.current?.classList.toggle('scrolled', window.scrollY > 4)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [topbarRef])
+  useEffect(() => {
+    const root = contentRef.current
+    if (!root || typeof IntersectionObserver === 'undefined') return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const io = new IntersectionObserver((entries) => entries.forEach((x) => {
+      if (x.isIntersecting) { x.target.classList.add('in'); io.unobserve(x.target) }
+    }), { threshold: 0.08 })
+    const watch = () => root.querySelectorAll('.card:not(.in)').forEach((c) => {
+      if (c.getBoundingClientRect().top < window.innerHeight) c.classList.add('in')
+      else io.observe(c)
+    })
+    root.classList.add('reveal-on')
+    watch()
+    let pending = 0
+    const mo = new MutationObserver(() => { if (!pending) pending = setTimeout(() => { pending = 0; watch() }, 150) })
+    mo.observe(root, { childList: true, subtree: true })
+    return () => { io.disconnect(); mo.disconnect(); clearTimeout(pending); root.classList.remove('reveal-on') }
+  }, [contentRef, pathname])
+}
+
 export default function Layout() {
   const { user, logout } = useAuth()
+  const contentRef = useRef(null)
+  const topbarRef = useRef(null)
+  useScrollEffects(contentRef, topbarRef)
   const { data: complaints } = useLiveFetch('/complaints?status=open')
   const nav = [
     { to: '/elevators', label: 'Elevators', icon: IconElevator },
@@ -145,14 +179,15 @@ export default function Layout() {
         </div>
       </aside>
       <div className="main">
-        <header className="topbar">
+        <header className="topbar" ref={topbarRef}>
           <IconChart style={{ width: 18, color: 'var(--text-muted)' }} />
           <span className="small muted">Decision support alongside technician inspection - not a certified safety system.</span>
           <div className="spacer" />
           <SimulatorControl />
           <NotificationBell />
+          <ThemeToggle />
         </header>
-        <main className="content"><Outlet /></main>
+        <main className="content" ref={contentRef}><Outlet /></main>
       </div>
       <ChatPanel />
       <Toasts />
