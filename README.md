@@ -116,12 +116,15 @@ cd backend && pytest -q       # API end to end on an in-memory DB (auth, complai
 The API runs on **Render** (it needs a long-running process for the simulator and WebSockets);
 the dashboard is a static build on **Vercel**.
 
-**1. Database.** Create a free MongoDB Atlas cluster, add a database user, allow access from
-`0.0.0.0/0`, and copy the `mongodb+srv://...` connection string.
+**1. Database.** Nothing to set up for the demo: the API uses an in-memory database that is
+seeded with the demo fleet and 60 days of history every time it starts. On Render's free plan
+the service sleeps after 15 minutes without visitors and wakes on the next visit (about a
+minute; the dashboard shows a "waking" screen), so data is only generated while someone is
+using the app. For persistent data, create a MongoDB Atlas cluster and set `MONGO_URL` to its
+connection string.
 
 **2. API on Render.** New → *Blueprint* → pick this repository. Render reads `render.yaml` and
-asks for `MONGO_URL` (or `mongomock://` for an in-memory demo database that re-seeds on every
-restart), `ANTHROPIC_API_KEY` (optional) and `CORS_ORIGINS` (your Vercel URL). The seed admin and
+asks for `ANTHROPIC_API_KEY` (optional) and `CORS_ORIGINS` (your Vercel URL). The seed admin and
 staff passwords are generated; read them in the service's *Environment* tab. Vercel URLs of a
 project named `eleve-care` are already allowed by `CORS_ORIGIN_REGEX`. The first build trains the models (a few minutes). Check
 `https://<service>.onrender.com/health`.
