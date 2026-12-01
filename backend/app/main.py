@@ -37,16 +37,25 @@ async def lifespan(app: FastAPI):
     await app.state.hub.load()
     app.state.runner = None
     app.state.source = None
+    app.state.motion = None
     if s.sim_enabled:
+        from .services.lift_motion import LiftMotion
         from .services.runner import SimulatorRunner
         from .services.simulated_source import SimulatedSource
 
+        app.state.motion = LiftMotion()
+        await app.state.motion.start(db)
+        app.state.hub.motion = app.state.motion
         app.state.source = SimulatedSource(db)
-        app.state.runner = SimulatorRunner(db, s, app.state.pipeline, app.state.source, app.state.hub)
+        app.state.source.motion = app.state.motion
+        app.state.runner = SimulatorRunner(db, s, app.state.pipeline, app.state.source, app.state.hub,
+                                           motion=app.state.motion)
         await app.state.runner.start()
     yield
     if app.state.runner:
         await app.state.runner.stop()
+    if app.state.motion:
+        await app.state.motion.stop()
     await app.state.hub.persist_state()
     await disconnect()
 

@@ -14,6 +14,8 @@ for a real sensor feed therefore needs no change to the ML, API or UI code.
 from __future__ import annotations
 
 import logging
+import math
+import time
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -36,6 +38,13 @@ STATUS_RANK = {"good": 0, "medium": 1, "at-risk": 2}
 WINDOW_SPACING = timedelta(hours=1)
 PREDICTION_SAVE_SPACING = timedelta(hours=1)
 FAST_RESPONSE_READINGS = 3   # rule R4 looks at the last N raw readings
+# Health, failure risk and RUL describe slow wear: smooth the model output with this
+# time constant (simulated hours) so a live stream does not make them flicker.
+# A status change (rules or ML class) is passed through immediately.
+HEALTH_SMOOTHING_TAU_H = 2.0
+# Live dashboards get a component_update at most this often per component (wall-clock
+# seconds) unless its status changes; values in between move too little to matter.
+COMPONENT_BROADCAST_MIN_S = 30.0
 PREDICTION_KEYS = ("health_score", "failure_probability", "rul_days", "status", "ml_status", "status_source",
                    "confidence", "rules_fired", "candidate_status", "status_streak", "physics_severity",
                    "physics", "explanation", "contributing_factors", "model_version")
@@ -150,6 +159,7 @@ class IngestionPipeline:
         self.windows: dict[str, ComponentWindow] = {}
         self._last_saved_prediction: dict[str, datetime] = {}
         self._reading_counter: dict[str, int] = defaultdict(int)
+        self._last_broadcast: dict[str, float] = {}
 
     async def _window(self, component_id: str) -> ComponentWindow:
         w = self.windows.get(component_id)
@@ -240,6 +250,7 @@ class IngestionPipeline:
         for cid, p in pending.items():
             comp, ctype, pred, wf = p["comp"], p["ctype"], p["pred"], p["wf"]
             fatigue, last_cycles, last_ts, latest = p["fatigue"], p["last_cycles"], p["last_ts"], p["latest"]
+            smooth_prediction(pred, comp, last_ts)
             update = {k: pred[k] for k in PREDICTION_KEYS}
             update.update({
                 "fatigue_index": fatigue,
@@ -311,6 +322,11 @@ class IngestionPipeline:
                 await self.db.alerts.insert_one(alert)
                 events.append(("alert", clean(alert)))
 
+            now_m = time.monotonic()
+            if (old_status == pred["status"] and broadcast
+                    and now_m - self._last_broadcast.get(cid, -1e9) < COMPONENT_BROADCAST_MIN_S):
+                continue  # nothing a dashboard would notice yet
+            self._last_broadcast[cid] = now_m
             events.append(("component_update", {
                 "component_id": cid, "elevator_id": comp["elevator_id"], "type": ctype,
                 "timestamp": iso(last_ts), "mode": latest.mode,
@@ -374,6 +390,21 @@ class IngestionPipeline:
                                                           {"type": 1, "physics_severity": 1})}
             actual, baseline = E.interval_energy(d["hours"], d["trips"], sev)
             await upsert_energy(self.db, elevator_id, day, actual, baseline, d["trips"], self.tariff, d["hours"])
+
+
+def smooth_prediction(pred: dict, comp: dict, ts: datetime) -> None:
+    """Exponentially smooth health / failure risk / RUL towards the new model output (in place)."""
+    prev_ts = as_utc(comp.get("last_reading_at"))
+    if prev_ts is None or comp.get("status") != pred.get("status"):
+        return
+    dt_h = (as_utc(ts) - prev_ts).total_seconds() / 3600.0
+    if dt_h <= 0:
+        return
+    a = 1.0 - math.exp(-dt_h / HEALTH_SMOOTHING_TAU_H)
+    for key, nd in (("health_score", 3), ("failure_probability", 4), ("rul_days", 2)):
+        old, new = comp.get(key), pred.get(key)
+        if isinstance(old, (int, float)) and isinstance(new, (int, float)) and math.isfinite(old) and math.isfinite(new):
+            pred[key] = round(old + a * (new - old), nd)
 
 
 async def upsert_energy(db, elevator_id: str, day: str, kwh: float, baseline_kwh: float,

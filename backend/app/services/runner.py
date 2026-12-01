@@ -5,7 +5,8 @@ Simulator runner - drives the SimulatedSource in one of two modes:
               SIM_BATCH_HOURS of simulated time (hourly readings) and ingest it
               in one go - like a gateway that uploads every 6 hours.
 * real-time : every SIM_REALTIME_INTERVAL_SECONDS, one reading per component,
-              streamed to dashboards over WebSocket.
+              streamed to dashboards over WebSocket. Trip counters advance by
+              the runs the live car-motion model actually made.
 
 A simulation clock (`simulator_config.sim_time`) timestamps readings. In
 real-time mode it advances by interval x SIM_REALTIME_ACCELERATION, so demos
@@ -31,9 +32,11 @@ MAX_BACKFILL_HOURS = 48.0
 
 
 class SimulatorRunner:
-    def __init__(self, db, settings: Settings, pipeline: IngestionPipeline, source: SimulatedSource, hub=None):
+    def __init__(self, db, settings: Settings, pipeline: IngestionPipeline, source: SimulatedSource, hub=None,
+                 motion=None):
         self.db = db
         self.hub = hub
+        self.motion = motion
         self.s = settings
         self.pipeline = pipeline
         self.source = source
@@ -81,7 +84,7 @@ class SimulatorRunner:
             return
         silent = max(0.0, gap_h - MAX_BACKFILL_HOURS)
         if silent > 0:
-            self.source.advance_silently(silent)
+            self.source.advance_silently(silent, end=self.sim_time + timedelta(hours=silent))
             self.sim_time += timedelta(hours=silent)
             log.info("Simulator: %.0f h offline gap - units degraded without readings", silent)
         while (utcnow() - self.sim_time).total_seconds() / 3600.0 >= self.s.sim_batch_hours:
@@ -139,6 +142,8 @@ class SimulatorRunner:
                 if broadcast:
                     await broadcaster.publish("simulator", self.status())
                 return self.last_run
+            if self.motion is not None:
+                self.motion.take_trips()  # batch chunks count trips from the traffic model instead
             readings = self.source.generate(start, hours, 60, "batch")
             result = await self.pipeline.ingest(readings, broadcast=broadcast)
             await self._mirror(readings)
@@ -169,7 +174,8 @@ class SimulatorRunner:
             if caught_up:
                 self.last_run = {"mode": "real-time", "at": iso(now), "sim_to": iso(start), "caught_up": True, "ingested": 0}
                 return self.last_run
-            readings = self.source.generate(start, step_s / 3600.0, max(step_s / 60.0, 1e-6), "real-time")
+            extra = {"live_trips": self.motion.take_trips()} if self.motion is not None else {}
+            readings = self.source.generate(start, step_s / 3600.0, max(step_s / 60.0, 1e-6), "real-time", **extra)
             result = await self.pipeline.ingest(readings, waveform_every=self.s.sim_realtime_waveform_every)
             await self._mirror(readings)
             self.sim_time = min(start + timedelta(seconds=step_s), now)

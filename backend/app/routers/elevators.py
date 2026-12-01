@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from ..config import Settings
@@ -29,6 +29,13 @@ async def list_elevators(_: CurrentUser, db=Depends(db_dep)):
     order = {"at-risk": 0, "medium": 1, "good": 2}
     out.sort(key=lambda e: (order.get(e["status"], 3), e["health_score"] or 0))
     return out
+
+
+@router.get("/motion")
+async def lift_motion(_: CurrentUser, request: Request):
+    """Where every car is right now (live `lift_motion` WebSocket events carry the changes)."""
+    motion = getattr(request.app.state, "motion", None)
+    return {"live": motion is not None, "lifts": motion.snapshot() if motion else []}
 
 
 @router.get("/{elevator_id}")

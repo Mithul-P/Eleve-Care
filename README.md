@@ -20,7 +20,7 @@ Every elevator is a **traction lift** (fixed badge). Each component has a **Mate
 
 | Area | Highlights |
 |---|---|
-| **Simulated data engine** | Physics-based degradation from one approved law per component - **Feyrer** rope fatigue, **Archard** sheave wear, **Lundberg-Palmgren L10** bearing life, **Palmgren-Miner + Arrhenius** for the machine - plus Paris-law acceleration; not random noise. **Batch** (6 h chunks) and **real-time** (every 3 s, WebSocket) modes with a toggle. Pluggable `SensorSource` → swap in a real feed without touching ML/API/UI. |
+| **Simulated data engine** | Physics-based degradation from one approved law per component - **Feyrer** rope fatigue, **Archard** sheave wear, **Lundberg-Palmgren L10** bearing life, **Palmgren-Miner + Arrhenius** for the machine - plus Paris-law acceleration; not random noise. **Batch** (6 h chunks) and **real-time** (every 5 s, WebSocket) modes with a toggle. Values move at physical rates: trips follow each building's time-of-day traffic (IST), temperatures have thermal lag, health and risk drift slowly, and every car's live position is streamed. Pluggable `SensorSource` → swap in a real feed without touching ML/API/UI. |
 | **Hardcore demo elevator** | `Tower A - Lift 3 (Demo)`: a rope set with an abnormal, widening tension imbalance. Over the seeded 60 days it goes good → medium → **at-risk**, with a plain-English explanation and recommended action. |
 | **ML layer (`/ml`)** | FFT and statistical vibration features (RMS, crest, kurtosis, defect-band energy) plus physics features (tension imbalance, current vs rated, temperature rise, life fraction from the component's law). **Monotonic gradient-boosted trees** give P(failure) and RUL; a physics first-pass RUL caps the ML estimate late in life. The health score blends in physics severity, and explanations rank the contributing factors. Training is vectorised and parallel (~8 s on 4 cores). |
 | **Rule layer (`rules.py`)** | Runs after the model on every prediction. Escalation rules (crossed alarm limits, rated life used, active growth, fast response on the last 3 readings, score consistency) stop small issues becoming big ones; de-escalation rules (unconfirmed model signal, hysteresis with a dead-band, low confidence) stop small blips becoming big alarms. Every fired rule is shown with its reason. |
@@ -158,8 +158,9 @@ after 15 minutes idle, so the first request after a pause takes about a minute.
    what the waveform shows. Scroll to **Waveform analysis** on the rope page: the envelope
    spectrum and characteristic-frequency table explain the sway signature. On *Tower A - Lift 2*
    the bearing's envelope spectrum shows the BPFO line 20+ dB above the floor.
-5. Switch the header toggle to **Real-time**: waveforms and scores update every 3 s over
-   WebSocket. Switch back to **Batch** and press **Run batch now** to ingest a 6-hour chunk.
+5. Switch the header toggle to **Real-time**: sensor values stream every 5 s over
+   WebSocket and drift at physical rates; health and risk only creep (wear takes days).
+   The lift shafts show each car's live position, busiest at the building's peak hours. Switch back to **Batch** and press **Run batch now** to ingest a 6-hour chunk.
 6. **Record replacement** on the rope → it resets to healthy, and new readings confirm it.
 7. **Cost & energy** and **Sustainability**: the rupees and CO₂ that degradation is costing,
    and what predictive maintenance saves. **Model card**: held-out metrics and feature
